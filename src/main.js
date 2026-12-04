@@ -89,7 +89,7 @@ function renderTab() {
           return {district:String(r[districtCol]||"").trim(),janpad:String(r[janpadCol]||"").trim(),village:String(r[villageCol]||"").trim(),distanceKm:Number.isFinite(distance)?distance:null,pdfPage:null,historical,sourceOrder:i+1};
         }).filter(r=>r.district&&r.janpad&&r.village);
         const rows=window.narmadaImportRows;
-        $("importStatus").textContent=rows.length+" गाँव मिले; "+(data.length-rows.length)+" अधूरी पंक्तियाँ छोड़ दी गईं।";
+        $("importStatus").textContent=rows.length+" गाँव मिले; "+(matrix.length-headerIndex-1-rows.length)+" अधूरी पंक्तियाँ छोड़ दी गईं।";
         $("importPreview").innerHTML=`<div class="table-wrap"><table><thead><tr><th>क्रम</th><th>जिला</th><th>जनपद</th><th>गाँव</th><th>स्थिति</th></tr></thead><tbody>${rows.slice(0,12).map((r,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(r.district)}</td><td>${escapeHtml(r.janpad)}</td><td>${escapeHtml(r.village)}</td><td>${r.historical?"पहले सर्वे":"नया"}</td></tr>`).join("")}</tbody></table></div>`;
         $("confirmImport").disabled=!rows.length;
       } catch(e) { $("importStatus").textContent="Excel पढ़ने में समस्या: "+e.message; }
