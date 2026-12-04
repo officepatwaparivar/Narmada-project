@@ -58,15 +58,6 @@ function renderTab() {
     panel.innerHTML = '<div class="table-wrap"><table><thead><tr><th>जिला</th><th>कुल गाँव</th><th>पूरे</th><th>बाकी</th><th>प्रगति</th></tr></thead><tbody>' + dashboardData.districts.map(d => `<tr><td>${escapeHtml(d.name)}</td><td>${d.villageCount}</td><td>${d.completedCount}</td><td>${d.pendingCount}</td><td>${d.progressPercent}%</td></tr>`).join("") + '</tbody></table></div>';
   } else if (currentTab === "history") {
     panel.innerHTML = '<div class="empty">पहले से सर्वे किए गए गाँवों की सूची यहाँ दिखाई देगी।</div>';
-  } else if (currentTab === "supabase") {
-    panel.innerHTML = `<section class="import-box"><h3>Supabase डेटाबेस कनेक्शन</h3><p class="muted">यह सर्वेक्षण वेबसाइट पहले से आपके Narmada Supabase प्रोजेक्ट से जुड़ी है। नीचे दिए बटन से सर्वर और डेटाबेस का लाइव कनेक्शन जाँचें। सुरक्षा के लिए Service Role Key वेबसाइट में नहीं रखी जाती।</p><div class="district"><div><strong>प्रोजेक्ट</strong><small>Narmada project</small></div><span class="badge">सेटअप</span></div><div class="district"><div><strong>Project ID</strong><small>rnhwinxaovoyhjmcgczd</small></div></div><div id="supabaseStatus" class="muted">कनेक्शन की जाँच अभी नहीं हुई है।</div><button id="checkSupabase">Supabase कनेक्शन जाँचें</button></section>`;
-    $("checkSupabase").addEventListener("click", async () => {
-      const b=$("checkSupabase"), s=$("supabaseStatus");
-      b.disabled=true; b.textContent="जाँच हो रही है…"; s.textContent="Supabase सर्वर से संपर्क किया जा रहा है…";
-      try { const result=await api("/health"); s.textContent=result.ok?"Supabase डेटाबेस से सफलतापूर्वक कनेक्शन हो गया है।":"कनेक्शन की पुष्टि नहीं हो सकी।"; }
-      catch(e) { s.textContent="कनेक्शन असफल: "+e.message; }
-      finally { b.disabled=false; b.textContent="दोबारा कनेक्शन जाँचें"; }
-    });
   } else if (currentTab === "import") {
     panel.innerHTML = `<section class="import-box"><h3>Excel से गाँवों की सूची आयात करें</h3><p class="muted">“Villages” शीट चुनें। पहले पूर्वावलोकन जाँचें, फिर आयात करें। गाँवों का दोहराव और Excel का क्रम सुरक्षित रहेगा।</p><input id="excelFile" type="file" accept=".xlsx,.xls,.csv" /><div id="importStatus" class="muted"></div><div id="importPreview"></div><button id="confirmImport" disabled>पुष्टि करके आयात करें</button></section>`;
     const fileInput=$("excelFile");
