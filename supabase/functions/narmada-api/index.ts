@@ -118,7 +118,7 @@ Deno.serve(async (req: Request) => {
     if (path === "/villages" && req.method === "GET") {
       const user = await actor(req);
       const districtId = url.searchParams.get("district_id");
-      let q = db.from("villages").select("id,district_id,janpad_id,name,distance_km,pdf_page,is_previously_surveyed,is_team_added,approval_status,remarks,village_tasks(id,task_type,status,completed_at)").eq("approval_status","approved").order("name");
+      let q = db.from("villages").select("id,district_id,janpad_id,name,distance_km,pdf_page,is_previously_surveyed,is_team_added,approval_status,remarks,source_order,village_tasks(id,task_type,status,completed_at)").eq("approval_status","approved").order("source_order",{ascending:true,nullsFirst:false}).order("id");
       if (districtId) q = q.eq("district_id", districtId);
       if (user.role === "team") {
         const { data: a } = await db.from("district_assignments").select("district_id").eq("team_id", user.teamId).eq("active",true);
@@ -129,6 +129,37 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await q;
       if (error) throw error;
       return json({ villages: data || [] });
+    }
+    if (path === "/import" && req.method === "POST") {
+      const user = await actor(req);
+      if (user.role !== "admin") return json({ error: "केवल Admin Excel import कर सकता है।" },403);
+      const body = await req.json();
+      const rows = body.rows;
+      if (!Array.isArray(rows) || !rows.length || rows.length > 5000) return json({ error: "Excel में 1 से 5000 तक valid village rows होनी चाहिए।" },400);
+      const { data: districts, error: districtError } = await db.from("districts").select("id,name");
+      if (districtError) throw districtError;
+      const districtMap = new Map((districts || []).map((d:any) => [String(d.name).trim().toLowerCase(),d.id]));
+      let inserted = 0;
+      for (const [i,row] of rows.entries()) {
+        const districtName = String(row.district || "").trim();
+        const janpadName = String(row.janpad || "").trim();
+        const villageName = String(row.village || "").trim();
+        if (!districtName || !janpadName || !villageName) continue;
+        let districtId = districtMap.get(districtName.toLowerCase());
+        if (!districtId) {
+          const { data:d, error:e } = await db.from("districts").insert({name:districtName,sort_order:1000}).select("id").single();
+          if (e) throw e; districtId=d.id; districtMap.set(districtName.toLowerCase(),districtId);
+        }
+        let { data:j, error:je } = await db.from("janpads").select("id").eq("district_id",districtId).eq("name",janpadName).maybeSingle();
+        if (je) throw je;
+        if (!j) { const r=await db.from("janpads").insert({district_id:districtId,name:janpadName,sort_order:Number(row.janpadOrder)||i+1}).select("id").single(); if(r.error) throw r.error; j=r.data; }
+        const payload = {district_id:districtId,janpad_id:j.id,name:villageName,normalized_name:villageName.toLowerCase().trim(),distance_km:row.distanceKm===""?null:row.distanceKm,pdf_page:row.pdfPage||null,is_previously_surveyed:!!row.historical,source_verified:true,source_order:Number(row.sourceOrder)||i+1,approval_status:"approved"};
+        const { error:ve } = await db.from("villages").insert(payload);
+        if (ve) throw ve;
+        inserted++;
+      }
+      await db.from("activity_logs").insert({actor_type:"admin",action:"excel_village_import",entity_type:"villages",details:{inserted,submitted:rows.length}});
+      return json({ok:true,inserted,submitted:rows.length});
     }
     if (path === "/tasks" && req.method === "PATCH") {
       const user = await actor(req);
