@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#14532d" />
+  <meta name="description" content="Narmada Biodiversity Survey Tracking System" />
+  <title>Narmada Biodiversity Survey</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand-mark">🌿</div>
+      <div><h1>Narmada Biodiversity Survey</h1><p>Field Survey Tracking System</p></div>
+      <span class="connection" id="connection">Checking system…</span>
+    </header>
+    <main>
+      <section class="login-card" id="login">
+        <div class="eyebrow">SURVEY MANAGEMENT PORTAL</div>
+        <h2>स्वागत है</h2>
+        <p class="muted">Admin या Survey Team का PIN दर्ज करें।</p>
+        <form id="loginForm">
+          <label for="pin">6-digit PIN</label>
+          <input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="one-time-code" placeholder="अपना PIN दर्ज करें" required />
+          <button type="submit" id="loginBtn">Login करें</button>
+          <p class="error" id="loginError" aria-live="polite"></p>
+        </form>
+        <p class="small-note">पहली बार सिस्टम सेटअप और PIN activation के बाद Login चालू होगा।</p>
+      </section>
+      <section id="dashboard" class="hidden">
+        <div class="welcome-row"><div><div class="eyebrow" id="roleLabel">DASHBOARD</div><h2 id="welcomeTitle">Survey Dashboard</h2></div><button class="secondary" id="logoutBtn">Logout</button></div>
+        <div class="stats" id="stats">
+          <article class="stat"><span>कुल जिले</span><strong id="districtCount">15</strong></article>
+          <article class="stat"><span>कुल गाँव</span><strong id="villageCount">—</strong></article>
+          <article class="stat"><span>पूरे हुए</span><strong id="completedCount">—</strong></article>
+          <article class="stat"><span>बाकी / जारी</span><strong id="pendingCount">—</strong></article>
+        </div>
+        <nav class="tabs" id="tabs">
+          <button class="tab active" data-tab="districts">जिले</button>
+          <button class="tab" data-tab="progress">प्रगति</button>
+          <button class="tab" data-tab="history">पहले सर्वे गाँव</button>
+        </nav>
+        <div id="panel" class="panel"><div class="loading">डेटा लोड हो रहा है…</div></div>
+      </section>
+    </main>
+    <footer>नर्मदा जैव विविधता सर्वेक्षण • सुरक्षित सर्वे रिकॉर्ड</footer>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
