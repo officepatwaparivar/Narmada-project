@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_NARMADA_API_URL || "";
+const API = "https://rnhwinxaovoyhjmcgczd.supabase.co/functions/v1/narmada-api";
 const $ = (id) => document.getElementById(id);
 let sessionToken = sessionStorage.getItem("narmada_session") || "";
 let currentTab = "districts";
