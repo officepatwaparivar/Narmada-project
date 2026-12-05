@@ -115,6 +115,32 @@ Deno.serve(async (req: Request) => {
       const user = await actor(req);
       return json(await dashboard(user));
     }
+
+    if(path==="/report-options"&&req.method==="GET"){
+      const user=await actor(req);if(user.role!=="admin")return json({error:"Admin access required"},403);
+      const districtIds=url.searchParams.getAll("district_ids").filter(Boolean);
+      const [{data:districts,error:de},{data:teams,error:te}]=await Promise.all([db.from("districts").select("id,name").order("name"),db.from("teams").select("id,name,is_active").eq("is_active",true).order("name")]);
+      if(de)throw de;if(te)throw te;let jq=db.from("janpads").select("id,name,district_id").order("name");if(districtIds.length)jq=jq.in("district_id",districtIds);const {data:janpads,error:je}=await jq;if(je)throw je;
+      return json({districts:districts||[],teams:teams||[],janpads:janpads||[]});
+    }
+    if(path==="/reports"&&req.method==="GET"){
+      const user=await actor(req);if(user.role!=="admin")return json({error:"Admin access required"},403);
+      const districtIds=url.searchParams.getAll("district_ids").filter(Boolean),janpadIds=url.searchParams.getAll("janpad_ids").filter(Boolean),teamIds=url.searchParams.getAll("team_ids").filter(Boolean);
+      let vq=db.from("villages").select("id,name,district_id,janpad_id").eq("approval_status","approved").eq("is_previously_surveyed",false).order("name");
+      if(districtIds.length)vq=vq.in("district_id",districtIds);if(janpadIds.length)vq=vq.in("janpad_id",janpadIds);
+      const {data:villages,error:ve}=await vq;if(ve)throw ve;const vs=villages||[],ids=vs.map(v=>v.id);
+      const [{data:districts,error:de},{data:janpads,error:je},{data:teams,error:te}]=await Promise.all([db.from("districts").select("id,name"),db.from("janpads").select("id,name"),db.from("teams").select("id,name,is_active").eq("is_active",true)]);
+      if(de)throw de;if(je)throw je;if(te)throw te;const taskRows:any[]=[];
+      for(let i=0;i<ids.length;i+=500){const {data,error}=await db.from("village_tasks").select("id,village_id,task_type,status,completed_by_team_id,completed_at,remarks").in("village_id",ids.slice(i,i+500));if(error)throw error;taskRows.push(...(data||[]));}
+      const dm=new Map((districts||[]).map(x=>[x.id,x.name])),jm=new Map((janpads||[]).map(x=>[x.id,x.name])),tm=new Map((teams||[]).map(x=>[x.id,x.name]));
+      const types=["biodiversity_form","bmc_form_drive","form_photos_drive","hard_copy_office"],by=new Map<string,any[]>();
+      for(const t of taskRows){const a=by.get(t.village_id)||[];a.push(t);by.set(t.village_id,a);}
+      const selected=teamIds.length?new Set(taskRows.filter(t=>teamIds.includes(t.completed_by_team_id)).map(t=>t.village_id)):null;
+      const rows=vs.filter(v=>!selected||selected.has(v.id)).map(v=>{const ts=by.get(v.id)||[];return{district:dm.get(v.district_id)||"",janpad:jm.get(v.janpad_id)||"",village:v.name,tasks:types.map(type=>{const t=ts.find(x=>x.task_type===type),done=!!t&&t.status==="completed";return{type,status:done?"completed":"pending",statusLabel:done?"Completed":"Pending",team:done?(tm.get(t.completed_by_team_id)||""):"",completedAt:done?t.completed_at:null,remarks:t?.remarks||""};})};});
+      const completed=rows.filter(r=>r.tasks.length===4&&r.tasks.every(t=>t.status==="completed")).length,inProgress=rows.filter(r=>r.tasks.some(t=>t.status==="completed")&&!r.tasks.every(t=>t.status==="completed")).length;
+      const teamSummary=(teams||[]).map(team=>({id:team.id,name:team.name,completedTasks:taskRows.filter(t=>t.completed_by_team_id===team.id&&t.status==="completed").length}));
+      return json({summary:{total:rows.length,completed,incomplete:rows.length-completed,inProgress},teams:teamSummary,rows});
+    }
     if (path === "/villages" && req.method === "GET") {
       const user = await actor(req);
       const districtId = url.searchParams.get("district_id");
