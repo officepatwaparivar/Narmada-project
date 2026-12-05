@@ -58,7 +58,7 @@ function renderTab() {
   } else if (currentTab === "progress") {
     panel.innerHTML = '<div class="table-wrap"><table><thead><tr><th>District</th><th>Total Villages</th><th>Completed</th><th>Incomplete</th><th>Progress</th></tr></thead><tbody>' + dashboardData.districts.map(d => `<tr><td>${escapeHtml(d.name)}</td><td>${d.villageCount}</td><td>${d.completedCount}</td><td>${d.pendingCount}</td><td>${d.progressPercent}%</td></tr>`).join("") + '</tbody></table></div>';
   } else if (currentTab === "history") {
-    panel.innerHTML = '<div class="empty">पहले से सर्वे किए गए गाँवों की सूची यहाँ दिखाई देगी।</div>';
+    panel.innerHTML = '<div class="empty">Previously surveyed village records will be shown here.</div>';
   }
 }
 
