@@ -53,6 +53,7 @@ function renderTab() {
   if (!dashboardData) return;
   const panel = $("panel");
   if (currentTab === "reports") { renderReports(panel); return; }
+  if (currentTab === "allocation") { renderAllocation(panel); return; }
   if (currentTab === "districts") {
     panel.innerHTML = '<div class="district-list">' + dashboardData.districts.map(d => `<article class="district"><div><strong>${escapeHtml(d.name)}</strong><small>${d.villageCount} villages • ${d.completedCount} completed • ${d.pendingCount} incomplete</small></div><span class="badge">${d.progressPercent}%</span></article>`).join("") + '</div>';
   } else if (currentTab === "progress") {
@@ -60,6 +61,25 @@ function renderTab() {
   } else if (currentTab === "history") {
     panel.innerHTML = '<div class="empty">Previously surveyed village records will be shown here.</div>';
   }
+}
+
+
+async function renderAllocation(panel) {
+ panel.innerHTML='<div class="loading">Loading teams and districts…</div>';
+ try {
+  const data=await api("/allocations");
+  panel.innerHTML='<section class="allocation-head"><h3>District Allocation</h3><p>Choose any number of districts for each survey team, then save.</p></section>'+
+   data.teams.map(t=>'<section class="allocation-card"><h3>'+escapeHtml(t.name)+'</h3><p>Select districts for this team</p><div class="allocation-options">'+data.districts.map(d=>'<label><input type="checkbox" value="'+d.id+'" data-team="'+t.id+'" '+(data.assignments.some(a=>a.team_id===t.id&&a.district_id===d.id)?'checked':'')+'> '+escapeHtml(d.name)+'</label>').join('')+'</div></section>').join('')+
+   '<div class="allocation-footer"><span id="allocationStatus"></span><button id="saveAllocation">Save District Allocation</button></div>';
+  $("saveAllocation").addEventListener("click",async()=>{
+   const button=$("saveAllocation");button.disabled=true;$("allocationStatus").textContent="Saving…";
+   try{
+    const assignments=data.teams.map(t=>({team_id:t.id,district_ids:[...panel.querySelectorAll('input[data-team="'+t.id+'"]:checked')].map(x=>x.value)}));
+    await api("/allocations",{method:"PUT",body:JSON.stringify({assignments})});
+    $("allocationStatus").textContent="Saved successfully."; 
+   }catch(e){$("allocationStatus").textContent=e.message;}finally{button.disabled=false;}
+  });
+ }catch(e){panel.innerHTML='<div class="error">'+escapeHtml(e.message)+'</div>';}
 }
 
 async function renderReports(panel){
