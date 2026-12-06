@@ -34,6 +34,8 @@ $("loginForm").addEventListener("submit", async (event) => {
     const result = await api("/login", { method: "POST", body: JSON.stringify({ pin: $("pin").value.trim() }) });
     sessionToken = result.token;
     sessionStorage.setItem("narmada_session", sessionToken);
+    sessionStorage.setItem("narmada_role", result.role);
+    sessionStorage.setItem("narmada_name", result.name || "");
     await showDashboard(result.role, result.name);
   } catch (error) {
     $("loginError").textContent = error.message;
@@ -191,4 +193,4 @@ function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, c =>
 document.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => { currentTab = button.dataset.tab; renderTab(); }));
 $("logoutBtn").addEventListener("click", () => { sessionToken = ""; sessionStorage.removeItem("narmada_session"); $("dashboard").classList.add("hidden"); $("login").classList.remove("hidden"); $("pin").value = ""; });
 checkSystem();
-if (sessionToken) showDashboard("admin", "Admin").catch(() => { sessionStorage.removeItem("narmada_session"); sessionToken = ""; });
+if (sessionToken) showDashboard(sessionStorage.getItem("narmada_role") || "admin", sessionStorage.getItem("narmada_name") || "Admin").catch(() => { sessionStorage.removeItem("narmada_session"); sessionStorage.removeItem("narmada_role"); sessionStorage.removeItem("narmada_name"); sessionToken = ""; });
