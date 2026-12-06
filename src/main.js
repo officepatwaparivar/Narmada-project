@@ -103,29 +103,40 @@ async function renderTeamEntry(panel) {
     const rows=teamVillages.filter(v=>v.janpad_id===selectedJanpadId);
     if(!selectedJanpadId){list.innerHTML='<div class="empty">जनपद चुनें।</div>';return;}
     if(!rows.length){list.innerHTML='<div class="empty">इस जनपद में गाँव उपलब्ध नहीं हैं।</div>';return;}
+    const labels=[
+      ["biodiversity_form","Biodiversity Form भर गया।"],
+      ["bmc_form_drive","Biodiversity Form Google Drive पर अपलोड हो गया।"],
+      ["hard_copy_office","Biodiversity Form की Hard Copy भोपाल ऑफिस में जमा हो गई।"],
+      ["form_photos_drive","गाँव की कम से कम 5 फ़ोटो Google Drive पर अपलोड हो गईं।"]
+    ];
     list.innerHTML='<div class="village-list-title"><b>गाँव चुनें</b><span>'+rows.length+' गाँव</span></div>'+rows.map(v=>{
-      const checked=selectedVillageIds.has(v.id);
+      const saved=!!v.task_entry_saved_at;
+      const checked=saved||selectedVillageIds.has(v.id);
       const tasks=v.village_tasks||[];
-      const labels=[
-        ["biodiversity_form","Biodiversity Form भर गया।"],
-        ["bmc_form_drive","Biodiversity Form Google Drive पर अपलोड हो गया।"],
-        ["hard_copy_office","Biodiversity Form की Hard Copy भोपाल ऑफिस में जमा हो गई।"],
-        ["form_photos_drive","गाँव की कम से कम 5 फ़ोटो Google Drive पर अपलोड हो गईं।"]
-      ];
-      return '<article class="village-entry"><label class="village-select"><input type="checkbox" data-village="'+v.id+'" '+(checked?'checked':'')+'><strong>'+escapeHtml(v.name)+'</strong></label>'+
-        (checked?'<div class="task-checks">'+labels.map(([type,label])=>{const t=tasks.find(x=>x.task_type===type);return '<label><input type="checkbox" data-task="'+(t?.id||"")+'" data-type="'+type+'" '+(t?.status==="completed"?'checked':'')+' '+(!t?.id?'disabled':'')+'> '+label+'</label>';}).join("")+'</div>':'')+'</article>';
-    }).join("")+'<div class="entry-save-row"><button id="saveVillageTasks">चुने गए कार्य Save करें</button></div>';
-    list.querySelectorAll("[data-village]").forEach(input=>input.addEventListener("change",()=>{if(input.checked)selectedVillageIds.add(input.dataset.village);else selectedVillageIds.delete(input.dataset.village);renderVillageChoices();}));
-    const save=$("saveVillageTasks");
-    if(save)save.addEventListener("click",async()=>{
-      const changes=[...list.querySelectorAll("[data-task]")].filter(x=>x.dataset.task).map(x=>({task_id:x.dataset.task,status:x.checked?"completed":"pending"}));
-      save.disabled=true;$("entryStatus").textContent="सेव हो रहा है…";
-      try{for(const change of changes){await api("/tasks",{method:"PATCH",body:JSON.stringify(change)});}
-        $("entryStatus").textContent="सभी चुने गए गाँवों की स्थिति सफलतापूर्वक सेव हो गई।";
-        const refreshed=await api("/villages?district_id="+encodeURIComponent(selectedDistrictId));teamVillages=refreshed.villages||[];renderVillageChoices();
-      }catch(e){$("entryStatus").textContent="सेव नहीं हुआ: "+e.message;}
-      finally{save.disabled=false;}
-    });
+      return '<article class="village-entry"><label class="village-select"><input type="checkbox" data-village="'+v.id+'" '+(checked?'checked':'')+' '+(saved?'disabled':'')+'><strong>'+escapeHtml(v.name)+'</strong></label>'+
+        (saved?'<small class="saved-label">✓ एंट्री सेव है</small>':'')+
+        (checked?'<div class="task-checks">'+labels.map(([type,label])=>{const t=tasks.find(x=>x.task_type===type);return '<label><input type="checkbox" data-task="'+(t?.id||'')+'" data-type="'+type+'" '+(t?.status==="completed"?'checked':'')+' '+(!t?.id?'disabled':'')+'> '+label+'</label>';}).join('')+
+        '<div class="entry-save-row"><button type="button" data-save-village="'+v.id+'" '+(saved?'disabled':'')+'>'+(saved?'सेव हो चुका है':'Save करें')+'</button></div></div>':'')+'</article>';
+    }).join('');
+    list.querySelectorAll("[data-village]").forEach(input=>input.addEventListener("change",()=>{
+      if(input.checked)selectedVillageIds.add(input.dataset.village);else selectedVillageIds.delete(input.dataset.village);
+      renderVillageChoices();
+    }));
+    list.querySelectorAll("[data-save-village]").forEach(save=>save.addEventListener("click",async()=>{
+      const villageId=save.dataset.saveVillage;
+      const card=save.closest(".village-entry");
+      const changes=[...card.querySelectorAll("[data-task]")].filter(x=>x.dataset.task).map(x=>({task_id:x.dataset.task,status:x.checked?"completed":"pending"}));
+      save.disabled=true;save.textContent="सेव हो रहा है…";$("entryStatus").textContent="गाँव की एंट्री सेव हो रही है…";
+      try{
+        for(const change of changes) await api("/tasks",{method:"PATCH",body:JSON.stringify(change)});
+        await api("/village-entry-save",{method:"PATCH",body:JSON.stringify({village_id:villageId})});
+        selectedVillageIds.delete(villageId);
+        const refreshed=await api("/villages?district_id="+encodeURIComponent(selectedDistrictId));
+        teamVillages=refreshed.villages||[];
+        $("entryStatus").textContent="गाँव की एंट्री सेव हो गई। अब यह गाँव हमेशा टिक और सेव दिखेगा।";
+        renderVillageChoices();
+      }catch(e){$("entryStatus").textContent="सेव नहीं हुआ: "+e.message;save.disabled=false;save.textContent="दोबारा Save करें";}
+    }));
   }
 }
 
