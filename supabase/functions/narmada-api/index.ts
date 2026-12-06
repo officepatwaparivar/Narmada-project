@@ -144,7 +144,7 @@ Deno.serve(async (req: Request) => {
     if (path === "/villages" && req.method === "GET") {
       const user = await actor(req);
       const districtId = url.searchParams.get("district_id");
-      let q = db.from("villages").select("id,district_id,janpad_id,name,distance_km,pdf_page,is_previously_surveyed,is_team_added,approval_status,remarks,source_order,village_tasks(id,task_type,status,completed_at)").eq("approval_status","approved").order("source_order",{ascending:true,nullsFirst:false}).order("id");
+      let q = db.from("villages").select("id,district_id,janpad_id,name,distance_km,pdf_page,is_previously_surveyed,is_team_added,approval_status,remarks,source_order,janpads(name),village_tasks(id,task_type,status,completed_at)").eq("approval_status","approved").order("source_order",{ascending:true,nullsFirst:false}).order("id");
       if (districtId) q = q.eq("district_id", districtId);
       if (user.role === "team") {
         const { data: a } = await db.from("district_assignments").select("district_id").eq("team_id", user.teamId).eq("active",true);
