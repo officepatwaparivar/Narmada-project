@@ -2,6 +2,11 @@ const API = "https://rnhwinxaovoyhjmcgczd.supabase.co/functions/v1/narmada-api";
 const $ = (id) => document.getElementById(id);
 let sessionToken = sessionStorage.getItem("narmada_session") || "";
 let currentTab = "districts";
+let currentRole = "team";
+let selectedDistrictId = "";
+let selectedJanpadId = "";
+let selectedVillageIds = new Set();
+let teamVillages = [];
 let dashboardData = null;
 
 async function api(path, options = {}) {
@@ -36,10 +41,13 @@ $("loginForm").addEventListener("submit", async (event) => {
 });
 
 async function showDashboard(role, name) {
+  currentRole = role;
+  currentTab = role === "team" ? "entry" : "districts";
   $("login").classList.add("hidden");
   $("dashboard").classList.remove("hidden");
   $("roleLabel").textContent = role === "admin" ? "ADMIN DASHBOARD" : "SURVEY TEAM";
   document.querySelectorAll(".admin-only").forEach(el=>el.classList.toggle("hidden",role!=="admin"));
+  document.querySelectorAll(".team-only").forEach(el=>el.classList.toggle("hidden",role!=="team"));
   $("welcomeTitle").textContent = role === "admin" ? "Welcome, Admin" : "Welcome, " + (name || "Team");
   dashboardData = await api("/dashboard");
   $("villageCount").textContent = dashboardData.stats.totalVillages;
@@ -52,6 +60,7 @@ function renderTab() {
   document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === currentTab));
   if (!dashboardData) return;
   const panel = $("panel");
+  if (currentTab === "entry") { renderTeamEntry(panel); return; }
   if (currentTab === "reports") { renderReports(panel); return; }
   if (currentTab === "allocation") { renderAllocation(panel); return; }
   if (currentTab === "districts") {
@@ -63,6 +72,62 @@ function renderTab() {
   }
 }
 
+
+
+async function renderTeamEntry(panel) {
+  const districts = dashboardData?.districts || [];
+  panel.innerHTML = `
+    <section class="entry-head"><h3>गाँव सर्वे एंट्री</h3><p>पहले जिला और जनपद चुनें, फिर गाँव चुनकर चारों कार्यों की स्थिति सेव करें।</p></section>
+    <div class="entry-filters">
+      <label>जिला<select id="entryDistrict"><option value="">जिला चुनें</option>${districts.map(d=>`<option value="${d.id}">${escapeHtml(d.name)}</option>`).join("")}</select></label>
+      <label>जनपद<select id="entryJanpad" disabled><option value="">पहले जिला चुनें</option></select></label>
+    </div>
+    <div id="villageEntryList" class="village-entry-list"><div class="empty">सर्वे शुरू करने के लिए जिला चुनें।</div></div>
+    <div id="entryStatus" class="entry-status" aria-live="polite"></div>`;
+  const districtSelect=$("entryDistrict"), janpadSelect=$("entryJanpad"), list=$("villageEntryList");
+  districtSelect.addEventListener("change", async()=>{
+    selectedDistrictId=districtSelect.value;selectedJanpadId="";selectedVillageIds.clear();teamVillages=[];
+    janpadSelect.disabled=true;janpadSelect.innerHTML='<option value="">लोड हो रहा है…</option>';
+    list.innerHTML='<div class="loading">गाँवों की सूची लोड हो रही है…</div>';
+    if(!selectedDistrictId){janpadSelect.innerHTML='<option value="">पहले जिला चुनें</option>';list.innerHTML='<div class="empty">जिला चुनें।</div>';return;}
+    try{
+      const data=await api("/villages?district_id="+encodeURIComponent(selectedDistrictId));
+      teamVillages=data.villages||[];
+      const janpads=[...new Map(teamVillages.map(v=>[v.janpad_id,{id:v.janpad_id,name:v.janpads?.name||v.janpad_name||"जनपद"}])).values()].sort((a,b)=>a.name.localeCompare(b.name,"hi"));
+      janpadSelect.innerHTML='<option value="">जनपद चुनें</option>'+janpads.map(j=>'<option value="'+j.id+'">'+escapeHtml(j.name)+'</option>').join("");
+      janpadSelect.disabled=false;list.innerHTML='<div class="empty">अब जनपद चुनें।</div>';
+    }catch(e){janpadSelect.innerHTML='<option value="">लोड नहीं हुआ</option>';list.innerHTML='<div class="error">'+escapeHtml(e.message)+'</div>';}
+  });
+  janpadSelect.addEventListener("change",()=>{selectedJanpadId=janpadSelect.value;selectedVillageIds.clear();renderVillageChoices();});
+  function renderVillageChoices(){
+    const rows=teamVillages.filter(v=>v.janpad_id===selectedJanpadId);
+    if(!selectedJanpadId){list.innerHTML='<div class="empty">जनपद चुनें।</div>';return;}
+    if(!rows.length){list.innerHTML='<div class="empty">इस जनपद में गाँव उपलब्ध नहीं हैं।</div>';return;}
+    list.innerHTML='<div class="village-list-title"><b>गाँव चुनें</b><span>'+rows.length+' गाँव</span></div>'+rows.map(v=>{
+      const checked=selectedVillageIds.has(v.id);
+      const tasks=v.village_tasks||[];
+      const labels=[
+        ["biodiversity_form","Biodiversity Form भर गया।"],
+        ["bmc_form_drive","Biodiversity Form Google Drive पर अपलोड हो गया।"],
+        ["hard_copy_office","Biodiversity Form की Hard Copy भोपाल ऑफिस में जमा हो गई।"],
+        ["form_photos_drive","गाँव की कम से कम 5 फ़ोटो Google Drive पर अपलोड हो गईं।"]
+      ];
+      return '<article class="village-entry"><label class="village-select"><input type="checkbox" data-village="'+v.id+'" '+(checked?'checked':'')+'><strong>'+escapeHtml(v.name)+'</strong></label>'+
+        (checked?'<div class="task-checks">'+labels.map(([type,label])=>{const t=tasks.find(x=>x.task_type===type);return '<label><input type="checkbox" data-task="'+(t?.id||"")+'" data-type="'+type+'" '+(t?.status==="completed"?'checked':'')+' '+(!t?.id?'disabled':'')+'> '+label+'</label>';}).join("")+'</div>':'')+'</article>';
+    }).join("")+'<div class="entry-save-row"><button id="saveVillageTasks">चुने गए कार्य Save करें</button></div>';
+    list.querySelectorAll("[data-village]").forEach(input=>input.addEventListener("change",()=>{if(input.checked)selectedVillageIds.add(input.dataset.village);else selectedVillageIds.delete(input.dataset.village);renderVillageChoices();}));
+    const save=$("saveVillageTasks");
+    if(save)save.addEventListener("click",async()=>{
+      const changes=[...list.querySelectorAll("[data-task]")].filter(x=>x.dataset.task).map(x=>({task_id:x.dataset.task,status:x.checked?"completed":"pending"}));
+      save.disabled=true;$("entryStatus").textContent="सेव हो रहा है…";
+      try{for(const change of changes){await api("/tasks",{method:"PATCH",body:JSON.stringify(change)});}
+        $("entryStatus").textContent="सभी चुने गए गाँवों की स्थिति सफलतापूर्वक सेव हो गई।";
+        const refreshed=await api("/villages?district_id="+encodeURIComponent(selectedDistrictId));teamVillages=refreshed.villages||[];renderVillageChoices();
+      }catch(e){$("entryStatus").textContent="सेव नहीं हुआ: "+e.message;}
+      finally{save.disabled=false;}
+    });
+  }
+}
 
 async function renderAllocation(panel) {
  panel.innerHTML='<div class="loading">Loading teams and districts…</div>';
@@ -100,7 +165,7 @@ async function renderReports(panel){
    report=await api("/reports?"+p);
    $("reportSummary").innerHTML=[["total","Total villages"],["completed","Completed"],["incomplete","Incomplete"],["inProgress","In progress"]].map(([k,l])=>`<div class="report-kpi"><b>${report.summary[k]}</b><span>${l}</span></div>`).join("");
    $("teamSummary").innerHTML='<h3>Team-wise Task Completion</h3><div class="team-grid">'+report.teams.map(t=>`<article class="team-card"><b>${escapeHtml(t.name)}</b><strong>${t.completedTasks}</strong><small>Completed tasks</small></article>`).join("")+'</div>';
-   const labels=["Biodiversity Form","BMC Form Drive","Form Photos Drive","Hard Copy Office"];
+   const labels=["Biodiversity Form भर गया","Biodiversity Form Google Drive पर अपलोड","गाँव की कम से कम 5 फ़ोटो Google Drive पर अपलोड","Biodiversity Form की Hard Copy भोपाल ऑफिस में जमा"];
    $("reportTable").innerHTML='<table><thead><tr><th>District</th><th>Janpad</th><th>Village</th>'+labels.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+report.rows.map(r=>'<tr><td>'+escapeHtml(r.district)+'</td><td>'+escapeHtml(r.janpad)+'</td><td>'+escapeHtml(r.village)+'</td>'+r.tasks.map(t=>'<td>'+escapeHtml(t.statusLabel)+(t.team?' · '+escapeHtml(t.team):'')+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
   }
   $("loadReport").addEventListener("click",load);
